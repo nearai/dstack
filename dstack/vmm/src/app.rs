@@ -2221,6 +2221,10 @@ pub(crate) fn make_sys_config(
         "host_api_url": format!("vsock://2:{}/api", cfg.host_api.port),
         "vm_config": serde_json::to_string(&vm_config)?,
     });
+    // Only when set: a guest image that predates this field rejects it.
+    if let Some(url) = cfg.cvm.amd_kds_url.as_deref().filter(|url| !url.is_empty()) {
+        sys_config["collateral_urls"]["amd_kds"] = url.into();
+    }
     // Omitted when unconfigured so an existing node's sys-config does not
     // change shape just because this setting exists.
     if cfg.cvm.guest_agent_api != Default::default() {
@@ -4646,10 +4650,47 @@ mod tests {
                 .context("sev_snp_measurement must be a string")?,
         )?;
         assert_eq!(secure_time_measurement.guest_features, 0x201);
-        let sys_config_document =
-            make_sys_config(&config, &manifest, &compose_hash, Some(mr_config), None)?;
+        let sys_config_document = make_sys_config(
+            &config,
+            &manifest,
+            &compose_hash,
+            Some(mr_config.clone()),
+            None,
+        )?;
         let sys_config: serde_json::Value = serde_json::from_str(&sys_config_document)?;
         assert!(sys_config.get("tee_simulator").is_none());
+        // Unset or empty leaves sys-config as it was before the setting existed:
+        // guest images without `collateral_urls.amd_kds` reject unknown keys.
+        assert!(sys_config["collateral_urls"].get("amd_kds").is_none());
+        let mut empty_config = config.clone();
+        empty_config.cvm.amd_kds_url = Some(String::new());
+        let empty_document = make_sys_config(
+            &empty_config,
+            &manifest,
+            &compose_hash,
+            Some(mr_config.clone()),
+            None,
+        )?;
+        assert_eq!(empty_document, sys_config_document);
+        // A configured KDS URL reaches the guest's collateral URLs.
+        let mut kds_config = config.clone();
+        kds_config.cvm.amd_kds_url = Some("https://kds.example.com/vcek/v1".to_string());
+        let kds_document =
+            make_sys_config(&kds_config, &manifest, &compose_hash, Some(mr_config), None)?;
+        let kds_sys_config: serde_json::Value = serde_json::from_str(&kds_document)?;
+        assert_eq!(
+            kds_sys_config["collateral_urls"]["amd_kds"],
+            "https://kds.example.com/vcek/v1"
+        );
+        let guest_view: dstack_types::SysConfig = serde_json::from_str(&kds_document)?;
+        assert_eq!(
+            guest_view.collateral_urls().amd_kds.as_deref(),
+            Some("https://kds.example.com/vcek/v1")
+        );
+        assert_eq!(
+            guest_view.collateral_urls().pccs.as_deref(),
+            Some(config.cvm.pccs_url.as_str())
+        );
         // A host must never nominate the trust anchor that authenticates its
         // guest's key provider, in any deployment mode. Simulated guests derive
         // their own roots from the seed in `.tee-simulator.json` instead.
