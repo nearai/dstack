@@ -444,6 +444,15 @@ pub struct CvmConfig {
     /// Optional NVIDIA OCSP/RIM cache passed to guests in sys-config.
     #[serde(default)]
     pub nvidia_attestation_proxy_url: Option<String>,
+    /// Optional AMD KDS base URL (for example `https://mirror.example.com/vcek/v1`)
+    /// that guests use to fetch the VCEK, certificate chain and CRL when they
+    /// verify an SEV-SNP peer. Written to sys-config as
+    /// `collateral_urls.amd_kds`; unset or empty keeps the guest's built-in AMD
+    /// URL and leaves sys-config unchanged. Guest images that predate that
+    /// field reject sys-config containing it, so set it only for images that
+    /// support it.
+    #[serde(default)]
+    pub amd_kds_url: Option<String>,
     /// The URL of the Docker registry
     pub docker_registry: String,
     /// The start of the CID pool that allocates CIDs to VMs
@@ -1001,6 +1010,7 @@ impl Config {
                 "cvm.nvidia_attestation_proxy_url",
                 self.cvm.nvidia_attestation_proxy_url.as_deref(),
             ),
+            ("cvm.amd_kds_url", self.cvm.amd_kds_url.as_deref()),
         ] {
             if let Some(value) = value.filter(|value| !value.is_empty()) {
                 validate_http_url(name, value)?;
@@ -1853,6 +1863,22 @@ mod tests {
         assert!(error
             .to_string()
             .contains("gateway_urls and cvm.gateway_clusters cannot both"));
+    }
+
+    #[test]
+    fn config_validation_checks_amd_kds_url() {
+        let mut config = default_config();
+        config.cvm.amd_kds_url = Some("ftp://kds.example.com/vcek/v1".into());
+        let error = config.validate().unwrap_err();
+        assert!(format!("{error:#}").contains("cvm.amd_kds_url"));
+        config.cvm.amd_kds_url = Some("not a url".into());
+        assert!(config.validate().is_err());
+        config.cvm.amd_kds_url = Some("https://kds.example.com/vcek/v1".into());
+        config.validate().unwrap();
+        config.cvm.amd_kds_url = Some(String::new());
+        config.validate().unwrap();
+        config.cvm.amd_kds_url = None;
+        config.validate().unwrap();
     }
 
     #[test]

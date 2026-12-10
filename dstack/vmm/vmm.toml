@@ -34,6 +34,10 @@ pccs_url = ""
 # Optional dstack GPU attestation proxy. When configured, guests use its
 # persistent NVIDIA OCSP and RIM caches during local GPU verification.
 # nvidia_attestation_proxy_url = "http://10.0.2.1:8090"
+# Optional AMD KDS mirror or cache that SEV-SNP guests use for the VCEK,
+# certificate chain and CRL. Give the base URL; the mirror must also serve
+# `<product>/crl`. Unset uses AMD's KDS.
+# amd_kds_url = "https://mirror.example.com/vcek/v1"
 docker_registry = ""
 # Directory of attachable volume images (e.g. pre-baked verity volumes). A
 # deploy may only attach files under this directory, by bare file name. Empty
