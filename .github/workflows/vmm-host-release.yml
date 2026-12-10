@@ -1,0 +1,111 @@
+# SPDX-FileCopyrightText: © 2026 Phala Network <dstack@phala.network>
+#
+# SPDX-License-Identifier: Apache-2.0
+
+name: VMM Host Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Existing release tag version without the vmm-v prefix
+        required: true
+        type: string
+  push:
+    tags:
+      - 'vmm-v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Parse and check version
+        env:
+          DISPATCH_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            VERSION=$DISPATCH_VERSION
+          else
+            case "$GITHUB_REF" in
+              refs/tags/vmm-v*) VERSION=${GITHUB_REF#refs/tags/vmm-v} ;;
+              *) echo "Expected a vmm-v* tag" >&2; exit 1 ;;
+            esac
+          fi
+          if [[ ! "$VERSION" =~ ^[0-9A-Za-z][0-9A-Za-z._-]{0,63}$ ]]; then
+            echo "Invalid release version: $VERSION" >&2
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "RELEASE_TAG=vmm-v$VERSION" >> "$GITHUB_ENV"
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && env.RELEASE_TAG || github.sha }}
+          persist-credentials: false
+
+      - name: Resolve revision
+        run: echo "GIT_REV=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libssl-dev protobuf-compiler clang
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: 1.92.0
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          workspaces: dstack -> target
+
+      - name: Build host binaries
+        run: |
+          cargo build --manifest-path dstack/Cargo.toml --locked --release \
+            -p dstack-vmm -p dstack-auth -p supervisor
+
+      - name: Package release archive
+        id: package
+        run: |
+          set -euo pipefail
+          STAGE=$(mktemp -d)
+          OUT="dist"
+          mkdir -p "$OUT"
+          ARCHIVE="dstack-vmm-v${VERSION}-linux-amd64.tar.gz"
+          cp dstack/target/release/dstack-vmm "$STAGE/dstack-vmm"
+          cp dstack/target/release/dstack-auth "$STAGE/dstack-auth"
+          cp dstack/target/release/supervisor "$STAGE/supervisor"
+          chmod 0755 "$STAGE/dstack-vmm" "$STAGE/dstack-auth" "$STAGE/supervisor"
+          VMM_VERSION=$("$STAGE/dstack-vmm" --version)
+          echo "vmm_version=${VMM_VERSION}" >> "$GITHUB_OUTPUT"
+          tar --sort=name --owner=0 --group=0 --numeric-owner \
+            -czf "$OUT/$ARCHIVE" -C "$STAGE" dstack-vmm dstack-auth supervisor
+          (cd "$OUT" && sha256sum "$ARCHIVE" > "${ARCHIVE}.sha256")
+          ARCHIVE_SHA256=$(awk '{print $1}' "$OUT/${ARCHIVE}.sha256")
+          echo "archive=${ARCHIVE}" >> "$GITHUB_OUTPUT"
+          echo "archive_sha256=${ARCHIVE_SHA256}" >> "$GITHUB_OUTPUT"
+
+      - name: GitHub Release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          target_commitish: ${{ env.GIT_REV }}
+          name: "VMM Host Release v${{ env.VERSION }}"
+          files: |
+            dist/${{ steps.package.outputs.archive }}
+            dist/${{ steps.package.outputs.archive }}.sha256
+          body: |
+            ## Host Binaries (Ubuntu 24.04 linux/amd64)
+
+            - **Archive**: `${{ steps.package.outputs.archive }}`
+            - **SHA-256**: `${{ steps.package.outputs.archive_sha256 }}`
+            - **Git revision**: `${{ env.GIT_REV }}`
+            - **`dstack-vmm --version`**: `${{ steps.package.outputs.vmm_version }}`
+
+            Contains `dstack-vmm`, `dstack-auth`, and `supervisor` at archive root.
