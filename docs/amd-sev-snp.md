@@ -236,11 +236,25 @@ product family's CRL from it. An operator can set an AMD-KDS-compatible mirror
 or cache, which must also serve `<product>/crl`:
 
 ```toml
-[core]
-amd_kds_base_url = "https://mirror.example.com/vcek/v1"
+[core.attestation.urls]
+amd_kds = "https://mirror.example.com/vcek/v1"
 ```
 
-Leave the value empty to use the built-in default. A custom endpoint is part of
+Leave the value unset to use the built-in default.
+
+Guests verify an SEV-SNP KMS the same way before they ask it for keys. The host
+sets the endpoint they use in `vmm.toml`:
+
+```toml
+[cvm]
+amd_kds_url = "https://mirror.example.com/vcek/v1"
+```
+
+VMM writes it to the guest as `collateral_urls.amd_kds`, and only when it is set,
+so a guest image that predates that field is unaffected on a host that does not
+use it. The guest still checks the certificates against AMD's built-in root key and
+the CRL's signature and freshness, so a mirror can withhold collateral or replay
+collateral that is still valid, but cannot forge it. A custom endpoint is part of
 the verification trust and availability boundary: use a controlled mirror,
 preserve TLS validation, and do not make verification succeed without valid
 AMD signatures.

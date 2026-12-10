@@ -108,6 +108,8 @@ gateway_urls = ["http://127.0.0.1:8082"]
 pccs_url = "https://pccs.phala.network/sgx/certification/v4"
 # Optional. See "NVIDIA GPU attestation cache" below.
 # nvidia_attestation_proxy_url = "http://10.0.2.2:8090"
+# Optional. AMD KDS mirror or cache for SEV-SNP guests. See "AMD KDS collateral" in ../amd-sev-snp.md.
+# amd_kds_url = "https://mirror.example.com/vcek/v1"
 docker_registry = ""
 cid_start = 1000
 cid_pool_size = 1000
