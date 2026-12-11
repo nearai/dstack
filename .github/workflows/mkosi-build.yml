@@ -305,7 +305,9 @@ jobs:
         run: |
           owner=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
           echo "IMAGE=ghcr.io/$owner/dstack-kernel-builder:$VERSION" >> "$GITHUB_ENV"
-          GIT_REVISION="$GITHUB_SHA" ./os/image/kernel-builder/build.sh \
+          GIT_REVISION="$GITHUB_SHA" \
+            IMAGE_SOURCE="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            ./os/image/kernel-builder/build.sh \
             "dist/dstack-$VERSION-kernel-devel.tar.gz" "ghcr.io/$owner/dstack-kernel-builder:$VERSION"
 
       - name: Log in to GitHub Container Registry
@@ -410,8 +412,9 @@ jobs:
             echo "| \`dstack-$VERSION-uki.tar.gz\` | \`$UKI_SHA256\` |"
             echo "| \`dstack-$VERSION-kernel-devel.tar.gz\` | \`$KERNEL_DEVEL_SHA256\` |"
             echo
+            owner=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
             echo "To build out-of-tree kernel modules, use"
-            echo "\`ghcr.io/dstack-tee/dstack-kernel-builder:$VERSION\`; see"
+            echo "\`ghcr.io/$owner/dstack-kernel-builder:$VERSION\`; see"
             echo "[docs/building-guest-os.md](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/docs/building-guest-os.md#kernel-headers-for-out-of-tree-modules)."
           } > release-notes.md
           # --verify-tag: the tag is the publish trigger, so it must already
