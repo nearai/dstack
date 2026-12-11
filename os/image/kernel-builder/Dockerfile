@@ -15,6 +15,7 @@ ARG KERNEL_RELEASE
 ARG NVIDIA_VERSION
 ARG IMAGE_VERSION=unknown
 ARG GIT_REVISION=unknown
+ARG IMAGE_SOURCE=https://github.com/Dstack-TEE/dstack
 
 # Pin apt to the snapshot; trixie also ships deb822 sources that must go.
 RUN set -eux; \
@@ -41,7 +42,7 @@ RUN set -eux; \
     ln -s "$KDIR" "/lib/modules/${KERNEL_RELEASE}/build"
 
 LABEL org.opencontainers.image.title="dstack kernel module builder" \
-      org.opencontainers.image.source="https://github.com/Dstack-TEE/dstack" \
+      org.opencontainers.image.source="${IMAGE_SOURCE}" \
       org.opencontainers.image.revision="${GIT_REVISION}" \
       org.opencontainers.image.version="${IMAGE_VERSION}" \
       network.phala.dstack.kernel-release="${KERNEL_RELEASE}"

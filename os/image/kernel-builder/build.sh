@@ -24,5 +24,6 @@ ${DOCKER:-docker} build \
     --build-arg "NVIDIA_VERSION=$NVIDIA_VERSION" \
     --build-arg "IMAGE_VERSION=${IMAGE_VERSION:-$DSTACK_VERSION}" \
     --build-arg "GIT_REVISION=${GIT_REVISION:-unknown}" \
+    --build-arg "IMAGE_SOURCE=${IMAGE_SOURCE:-https://github.com/Dstack-TEE/dstack}" \
     --tag "$image" \
     "$context"
